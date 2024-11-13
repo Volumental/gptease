@@ -8,7 +8,7 @@ import (
 	openai "github.com/sashabaranov/go-openai"
 )
 
-const DEFAULT_CHAT_MODEL = openai.GPT4Turbo
+const DEFAULT_CHAT_MODEL = openai.GPT4o
 
 var (
 	ErrContentFilter      = errors.New("response omitted due to content filter")
