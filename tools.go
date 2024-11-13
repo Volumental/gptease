@@ -18,7 +18,7 @@ type Tool struct {
 func (t *Tool) openaiTool() openai.Tool {
 	return openai.Tool{
 		Type: "function",
-		Function: openai.FunctionDefinition{
+		Function: &openai.FunctionDefinition{
 			Name:        t.Name,
 			Description: t.Description,
 			Parameters:  json.RawMessage(t.Parameters),
