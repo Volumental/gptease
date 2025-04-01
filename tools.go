@@ -146,7 +146,7 @@ func MakeTool(f any, name, desc string) Tool {
 				return "", results[1].Interface().(error)
 			}
 			var b, jerr = json.MarshalIndent(results[0].Interface(), "", "  ")
-			if err != nil {
+			if jerr != nil {
 				panic(jerr)
 			}
 			return string(b), nil
