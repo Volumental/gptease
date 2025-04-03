@@ -31,6 +31,7 @@ type fieldMap map[string]fieldSpec
 type fieldSpec struct {
 	Type        string     `json:"type"`
 	Properties  *fieldMap  `json:"properties,omitempty"`
+	Additional  *bool      `json:"additionalProperties,omitempty"`
 	Items       *fieldSpec `json:"items,omitempty"`
 	Description string     `json:"description,omitempty"`
 	Required    []string   `json:"required,omitempty"`
@@ -57,6 +58,8 @@ func readSpec(t reflect.Type) (s fieldSpec) {
 	case reflect.Struct:
 		s.Type = "object"
 		s.Properties = &fieldMap{}
+		var additional = false
+		s.Additional = &additional
 		for i := 0; i < t.NumField(); i++ {
 			var f = t.Field(i)
 			var name = f.Name

@@ -2,8 +2,10 @@ package gptease
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 
 	openai "github.com/sashabaranov/go-openai"
 )
@@ -85,6 +87,32 @@ func (c *Chat) model() string {
 	return DEFAULT_CHAT_MODEL
 }
 
+func (c *Chat) TalkWithFormat(name string, description string, response any) error {
+	var responseType = reflect.TypeOf(response)
+	if responseType.Kind() == reflect.Ptr {
+		responseType = responseType.Elem()
+	}
+	var spec = readSpec(responseType)
+	var b, err = json.MarshalIndent(spec, "", "  ")
+	if err != nil {
+		panic(err)
+	}
+	var format = openai.ChatCompletionResponseFormat{
+		Type: openai.ChatCompletionResponseFormatTypeJSONSchema,
+		JSONSchema: &openai.ChatCompletionResponseFormatJSONSchema{
+			Name:        name,
+			Description: description,
+			Schema:      json.RawMessage(b),
+			Strict:      true,
+		},
+	}
+	resp, err := c.talk(&format)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal([]byte(resp), response)
+}
+
 // Talk asks the AI to generate a response to the dialogue so far. It returns
 // the response or an error. The response is automatically added to the
 // dialogue.
@@ -92,6 +120,10 @@ func (c *Chat) model() string {
 // If the chat has tools available for the AI to invoke, Talk will handle such
 // invocations automatically, making multiple API calls as needed.
 func (c *Chat) Talk() (response string, err error) {
+	return c.talk(nil)
+}
+
+func (c *Chat) talk(format *openai.ChatCompletionResponseFormat) (response string, err error) {
 	var tools = make([]openai.Tool, len(c.Tools))
 	for i, t := range c.Tools {
 		tools[i] = t.openaiTool()
@@ -104,11 +136,12 @@ func (c *Chat) Talk() (response string, err error) {
 		resp, err := client.CreateChatCompletion(
 			context.Background(),
 			openai.ChatCompletionRequest{
-				Model:       c.model(),
-				Messages:    c.Dialogue,
-				Temperature: c.Tweaks.Temperature,
-				TopP:        c.Tweaks.TopP,
-				Tools:       tools,
+				Model:          c.model(),
+				Messages:       c.Dialogue,
+				Temperature:    c.Tweaks.Temperature,
+				TopP:           c.Tweaks.TopP,
+				Tools:          tools,
+				ResponseFormat: format,
 			},
 		)
 		if err != nil {
