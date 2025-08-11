@@ -8,8 +8,11 @@ import (
 	openai "github.com/sashabaranov/go-openai"
 )
 
-var defaultClient *openai.Client
-var defaultClientOnce sync.Once
+var (
+	defaultClient        *openai.Client
+	defaultClientInitErr error // Store the initialization error
+	defaultClientOnce    sync.Once
+)
 
 // SetDefaultClient sets the default OpenAI API client.
 //
@@ -20,14 +23,14 @@ func SetDefaultClient(client *openai.Client) {
 
 // DefaultClient returns the default OpenAI API client. It will use the
 // OPENAI_API_KEY environment variable to get your API key.
-func DefaultClient() (client *openai.Client, err error) {
+func DefaultClient() (*openai.Client, error) {
 	defaultClientOnce.Do(func() {
-		if apikey := os.Getenv("OPENAI_API_KEY"); apikey == "" {
-			err = fmt.Errorf("OPENAI_API_KEY environment variable not set")
+		apikey := os.Getenv("OPENAI_API_KEY")
+		if apikey == "" {
+			defaultClientInitErr = fmt.Errorf("OPENAI_API_KEY environment variable not set")
 			return
-		} else {
-			defaultClient = openai.NewClient(apikey)
 		}
+		defaultClient = openai.NewClient(apikey)
 	})
-	return defaultClient, err
+	return defaultClient, defaultClientInitErr
 }
