@@ -6,6 +6,8 @@ import (
 	openai "github.com/sashabaranov/go-openai"
 )
 
+const DEFAULT_EMBEDDING_MODEL = openai.LargeEmbedding3
+
 type Embedding []float32
 
 // Dot computes the dot product of two embeddings.
@@ -28,15 +30,29 @@ func (e Embedding) Dot(other Embedding) float32 {
 // the AI, for example when using the embedding for Retrieval Augmented
 // Generation (RAG).
 func Embed(text string) (v Embedding, tokenCount int, err error) {
+	return Embedder{}.Embed(text)
+}
+
+type Embedder struct {
+	Model      string
+	Dimensions int
+}
+
+func (e Embedder) Embed(text string) (v Embedding, tokenCount int, err error) {
 	client, err := DefaultClient()
 	if err != nil {
 		return nil, 0, err
 	}
+	var model = openai.EmbeddingModel(e.Model)
+	if model == "" {
+		model = DEFAULT_EMBEDDING_MODEL
+	}
 	resp, err := client.CreateEmbeddings(
 		context.Background(),
 		openai.EmbeddingRequest{
-			Model: openai.LargeEmbedding3,
-			Input: []string{text},
+			Model:      model,
+			Dimensions: e.Dimensions,
+			Input:      []string{text},
 		},
 	)
 	if err != nil {
