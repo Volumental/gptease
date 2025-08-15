@@ -10,7 +10,7 @@ import (
 	openai "github.com/sashabaranov/go-openai"
 )
 
-const DEFAULT_CHAT_MODEL = "gpt-4.1"
+const DEFAULT_CHAT_MODEL = openai.GPT5
 
 var (
 	ErrContentFilter      = errors.New("response omitted due to content filter")
@@ -60,6 +60,10 @@ type Chat struct {
 	// Model is the name of the model to use for the chat. If empty, the
 	// DEFAULT_MODEL will be used.
 	Model string
+
+	// Effort is the effort level to use for the chat. If empty, the
+	// default effort level will be used.
+	Effort string
 
 	// Tweaks contains the parameters to use for the chat. If empty, the
 	// default parameters will be used.
@@ -136,12 +140,13 @@ func (c *Chat) talk(format *openai.ChatCompletionResponseFormat) (response strin
 		resp, err := client.CreateChatCompletion(
 			context.Background(),
 			openai.ChatCompletionRequest{
-				Model:          c.model(),
-				Messages:       c.Dialogue,
-				Temperature:    c.Tweaks.Temperature,
-				TopP:           c.Tweaks.TopP,
-				Tools:          tools,
-				ResponseFormat: format,
+				Model:           c.model(),
+				ReasoningEffort: c.Effort,
+				Messages:        c.Dialogue,
+				Temperature:     c.Tweaks.Temperature,
+				TopP:            c.Tweaks.TopP,
+				Tools:           tools,
+				ResponseFormat:  format,
 			},
 		)
 		if err != nil {
