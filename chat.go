@@ -74,6 +74,9 @@ type Chat struct {
 	// using the MakeTool function.
 	Tools []Tool
 
+	// InvocationHook is a function that is called when the AI is invoked.
+	InvocationHook func(c *Chat)
+
 	c *openai.Client
 }
 
@@ -133,6 +136,9 @@ func (c *Chat) talk(format *openai.ChatCompletionResponseFormat) (response strin
 		tools[i] = t.openaiTool()
 	}
 	for {
+		if c.InvocationHook != nil {
+			c.InvocationHook(c)
+		}
 		client, err := c.client()
 		if err != nil {
 			return "", err
