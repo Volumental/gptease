@@ -19,6 +19,9 @@ var (
 //
 // You usually don't need to call this function.
 func SetDefaultClient(client openai.Client) {
+	defaultClientOnce.Do(func() {
+		defaultClient = client
+	})
 	defaultClient = client
 }
 
