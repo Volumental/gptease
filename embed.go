@@ -3,10 +3,10 @@ package gptease
 import (
 	"context"
 
-	openai "github.com/sashabaranov/go-openai"
+	openai "github.com/openai/openai-go/v3"
 )
 
-const DEFAULT_EMBEDDING_MODEL = openai.LargeEmbedding3
+const DEFAULT_EMBEDDING_MODEL = openai.EmbeddingModelTextEmbedding3Large
 
 type Embedding []float32
 
@@ -47,16 +47,27 @@ func (e Embedder) Embed(text string) (v Embedding, tokenCount int, err error) {
 	if model == "" {
 		model = DEFAULT_EMBEDDING_MODEL
 	}
-	resp, err := client.CreateEmbeddings(
-		context.Background(),
-		openai.EmbeddingRequest{
-			Model:      model,
-			Dimensions: e.Dimensions,
-			Input:      []string{text},
+
+	params := openai.EmbeddingNewParams{
+		Model: model,
+		Input: openai.EmbeddingNewParamsInputUnion{
+			OfArrayOfStrings: []string{text},
 		},
-	)
+	}
+	if e.Dimensions > 0 {
+		params.Dimensions = openai.Int(int64(e.Dimensions))
+	}
+
+	resp, err := client.Embeddings.New(context.Background(), params)
 	if err != nil {
 		return nil, 0, err
 	}
-	return Embedding(resp.Data[0].Embedding), resp.Usage.PromptTokens, nil
+
+	// Convert float64 slice to float32 slice
+	embedding := make(Embedding, len(resp.Data[0].Embedding))
+	for i, v := range resp.Data[0].Embedding {
+		embedding[i] = float32(v)
+	}
+
+	return embedding, int(resp.Usage.PromptTokens), nil
 }

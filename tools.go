@@ -5,7 +5,8 @@ import (
 	"reflect"
 	"strings"
 
-	openai "github.com/sashabaranov/go-openai"
+	openai "github.com/openai/openai-go/v3"
+	"github.com/openai/openai-go/v3/shared"
 )
 
 type Tool struct {
@@ -15,15 +16,16 @@ type Tool struct {
 	Handler     func(input string) (output string, err error)
 }
 
-func (t *Tool) openaiTool() openai.Tool {
-	return openai.Tool{
-		Type: "function",
-		Function: &openai.FunctionDefinition{
-			Name:        t.Name,
-			Description: t.Description,
-			Parameters:  json.RawMessage(t.Parameters),
-		},
+func (t *Tool) openaiTool() openai.ChatCompletionToolUnionParam {
+	var params shared.FunctionParameters
+	if err := json.Unmarshal([]byte(t.Parameters), &params); err != nil {
+		panic(err)
 	}
+	return openai.ChatCompletionFunctionTool(shared.FunctionDefinitionParam{
+		Name:        t.Name,
+		Description: openai.String(t.Description),
+		Parameters:  params,
+	})
 }
 
 type fieldMap map[string]fieldSpec
