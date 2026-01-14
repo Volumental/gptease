@@ -11,7 +11,7 @@ import (
 	"github.com/openai/openai-go/v3/shared"
 )
 
-const DEFAULT_CHAT_MODEL = openai.ChatModelGPT5
+const DEFAULT_CHAT_MODEL = openai.ChatModelGPT5_2
 
 var (
 	ErrContentFilter      = errors.New("response omitted due to content filter")
