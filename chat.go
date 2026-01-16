@@ -25,6 +25,39 @@ type Message struct {
 	openai.ChatCompletionMessageParamUnion
 }
 
+// Message role constants
+const (
+	RoleUser      = "user"
+	RoleAssistant = "assistant"
+	RoleSystem    = "system"
+	RoleTool      = "tool"
+	RoleDeveloper = "developer"
+)
+
+// Role returns the role of a message as a string.
+// This works for both programmatically created messages and deserialized ones.
+func (m Message) Role() string {
+	if m.OfUser != nil {
+		return RoleUser
+	}
+	if m.OfAssistant != nil {
+		return RoleAssistant
+	}
+	if m.OfSystem != nil {
+		return RoleSystem
+	}
+	if m.OfTool != nil {
+		return RoleTool
+	}
+	if m.OfDeveloper != nil {
+		return RoleDeveloper
+	}
+	if r := m.GetRole(); r != nil && *r != "" {
+		return *r
+	}
+	return ""
+}
+
 type Dialogue []Message
 
 func (d Dialogue) toParams() []openai.ChatCompletionMessageParamUnion {
