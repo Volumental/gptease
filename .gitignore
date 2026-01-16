@@ -1,6 +1,7 @@
-# IDE/Editor folders
+# IDE/Editor/Agent folders
 .idea/
 .vscode/
+.claude/
 
 # macOS generated files
 .DS_Store
