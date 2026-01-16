@@ -20,7 +20,20 @@ var (
 	ErrUnexpectedResponse = errors.New("unexpected response from OpenAI API")
 )
 
-type Dialogue []openai.ChatCompletionMessageParamUnion
+// Message wraps the OpenAI message type to allow adding methods.
+type Message struct {
+	openai.ChatCompletionMessageParamUnion
+}
+
+type Dialogue []Message
+
+func (d Dialogue) toParams() []openai.ChatCompletionMessageParamUnion {
+	params := make([]openai.ChatCompletionMessageParamUnion, len(d))
+	for i, m := range d {
+		params[i] = m.ChatCompletionMessageParamUnion
+	}
+	return params
+}
 
 // ChatTweaks contains parameters that can be changed to alter the behavior of
 // the AI, such as how random the responses should be. If parameters are not
@@ -148,7 +161,7 @@ func (c *Chat) talk(format *openai.ChatCompletionNewParamsResponseFormatUnion) (
 
 		params := openai.ChatCompletionNewParams{
 			Model:    c.model(),
-			Messages: c.Dialogue,
+			Messages: c.Dialogue.toParams(),
 		}
 
 		if c.Tweaks.Temperature != 0 {
@@ -182,7 +195,7 @@ func (c *Chat) talk(format *openai.ChatCompletionNewParamsResponseFormatUnion) (
 			if len(calls) == 0 {
 				return "", fmt.Errorf("%w: no calls provided", ErrUnexpectedResponse)
 			}
-			c.Dialogue = append(c.Dialogue, choice.Message.ToParam())
+			c.Dialogue = append(c.Dialogue, Message{choice.Message.ToParam()})
 			for _, call := range calls {
 				var toolErr error
 				var out string
@@ -208,7 +221,7 @@ func (c *Chat) talk(format *openai.ChatCompletionNewParamsResponseFormatUnion) (
 				default:
 					content = out
 				}
-				c.Dialogue = append(c.Dialogue, openai.ToolMessage(content, call.ID))
+				c.Dialogue = append(c.Dialogue, Message{openai.ToolMessage(content, call.ID)})
 			}
 			// Invoke the AI once again, now with the tool outputs added
 			// to the dialogue.
@@ -223,7 +236,7 @@ func (c *Chat) talk(format *openai.ChatCompletionNewParamsResponseFormatUnion) (
 
 		response = choice.Message.Content
 		// Add the response from the AI to the dialogue.
-		c.Dialogue = append(c.Dialogue, choice.Message.ToParam())
+		c.Dialogue = append(c.Dialogue, Message{choice.Message.ToParam()})
 		return response, nil
 	}
 }
@@ -259,12 +272,12 @@ func (c *Chat) MustExchange(content string) string {
 
 // AssistantSaid adds a message to the dialogue as if said by the AI.
 func (c *Chat) AssistantSaid(msg string) {
-	c.Dialogue = append(c.Dialogue, openai.AssistantMessage(msg))
+	c.Dialogue = append(c.Dialogue, Message{openai.AssistantMessage(msg)})
 }
 
 // UserSaid adds a message to the dialogue said by the user.
 func (c *Chat) UserSaid(msg string) {
-	c.Dialogue = append(c.Dialogue, openai.UserMessage(msg))
+	c.Dialogue = append(c.Dialogue, Message{openai.UserMessage(msg)})
 }
 
 // ExampleExchange is a convenience function that adds a message from the user
@@ -279,5 +292,5 @@ func (c *Chat) ExampleExchange(input, response string) {
 // typically used to give the AI instructions, for example what role it should
 // emulate.
 func (c *Chat) Instruction(txt string) {
-	c.Dialogue = append(c.Dialogue, openai.SystemMessage(txt))
+	c.Dialogue = append(c.Dialogue, Message{openai.SystemMessage(txt)})
 }
