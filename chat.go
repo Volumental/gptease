@@ -7,10 +7,11 @@ import (
 	"fmt"
 	"reflect"
 
-	openai "github.com/sashabaranov/go-openai"
+	openai "github.com/openai/openai-go/v3"
+	"github.com/openai/openai-go/v3/shared"
 )
 
-const DEFAULT_CHAT_MODEL = openai.GPT5
+const DEFAULT_CHAT_MODEL = openai.ChatModelGPT5_2
 
 var (
 	ErrContentFilter      = errors.New("response omitted due to content filter")
@@ -19,7 +20,53 @@ var (
 	ErrUnexpectedResponse = errors.New("unexpected response from OpenAI API")
 )
 
-type Dialogue []openai.ChatCompletionMessage
+// Message wraps the OpenAI message type to allow adding methods.
+type Message struct {
+	openai.ChatCompletionMessageParamUnion
+}
+
+// Message role constants
+const (
+	RoleUser      = "user"
+	RoleAssistant = "assistant"
+	RoleSystem    = "system"
+	RoleTool      = "tool"
+	RoleDeveloper = "developer"
+)
+
+// Role returns the role of a message as a string.
+// This works for both programmatically created messages and deserialized ones.
+func (m Message) Role() string {
+	if m.OfUser != nil {
+		return RoleUser
+	}
+	if m.OfAssistant != nil {
+		return RoleAssistant
+	}
+	if m.OfSystem != nil {
+		return RoleSystem
+	}
+	if m.OfTool != nil {
+		return RoleTool
+	}
+	if m.OfDeveloper != nil {
+		return RoleDeveloper
+	}
+	if r := m.GetRole(); r != nil && *r != "" {
+		return *r
+	}
+	return ""
+}
+
+type Dialogue []Message
+
+func (d Dialogue) toParams() []openai.ChatCompletionMessageParamUnion {
+	params := make([]openai.ChatCompletionMessageParamUnion, len(d))
+	for i, m := range d {
+		params[i] = m.ChatCompletionMessageParamUnion
+	}
+	return params
+}
 
 // ChatTweaks contains parameters that can be changed to alter the behavior of
 // the AI, such as how random the responses should be. If parameters are not
@@ -33,7 +80,7 @@ type ChatTweaks struct {
 	// make it more focused and deterministic.
 	//
 	// We generally recommend altering this or top_p but not both.
-	Temperature float32
+	Temperature float64
 
 	// TopP sets the corresponding parameter in the API call to OpenAI,
 	// documented as follows:
@@ -44,7 +91,7 @@ type ChatTweaks struct {
 	// probability mass are considered.
 	//
 	// We generally recommend altering this or temperature but not both.
-	TopP float32
+	TopP float64
 }
 
 // Chat is a wrapper around the OpenAI API that makes it easier to have a
@@ -80,16 +127,16 @@ type Chat struct {
 	c *openai.Client
 }
 
-func (c *Chat) client() (client *openai.Client, err error) {
+func (c *Chat) client() (client openai.Client, err error) {
 	if c.c != nil {
-		return c.c, nil
+		return *c.c, nil
 	}
 	return DefaultClient()
 }
 
-func (c *Chat) model() string {
+func (c *Chat) model() openai.ChatModel {
 	if c.Model != "" {
-		return c.Model
+		return openai.ChatModel(c.Model)
 	}
 	return DEFAULT_CHAT_MODEL
 }
@@ -104,13 +151,14 @@ func (c *Chat) TalkWithFormat(name string, description string, response any) err
 	if err != nil {
 		panic(err)
 	}
-	var format = openai.ChatCompletionResponseFormat{
-		Type: openai.ChatCompletionResponseFormatTypeJSONSchema,
-		JSONSchema: &openai.ChatCompletionResponseFormatJSONSchema{
-			Name:        name,
-			Description: description,
-			Schema:      json.RawMessage(b),
-			Strict:      true,
+	var format = openai.ChatCompletionNewParamsResponseFormatUnion{
+		OfJSONSchema: &openai.ResponseFormatJSONSchemaParam{
+			JSONSchema: openai.ResponseFormatJSONSchemaJSONSchemaParam{
+				Name:        name,
+				Description: openai.String(description),
+				Schema:      json.RawMessage(b),
+				Strict:      openai.Bool(true),
+			},
 		},
 	}
 	resp, err := c.talk(&format)
@@ -130,10 +178,10 @@ func (c *Chat) Talk() (response string, err error) {
 	return c.talk(nil)
 }
 
-func (c *Chat) talk(format *openai.ChatCompletionResponseFormat) (response string, err error) {
-	var tools = make([]openai.Tool, len(c.Tools))
-	for i, t := range c.Tools {
-		tools[i] = t.openaiTool()
+func (c *Chat) talk(format *openai.ChatCompletionNewParamsResponseFormatUnion) (response string, err error) {
+	var tools []openai.ChatCompletionToolUnionParam
+	for _, t := range c.Tools {
+		tools = append(tools, t.openaiTool())
 	}
 	for {
 		if c.InvocationHook != nil {
@@ -143,33 +191,44 @@ func (c *Chat) talk(format *openai.ChatCompletionResponseFormat) (response strin
 		if err != nil {
 			return "", err
 		}
-		resp, err := client.CreateChatCompletion(
-			context.Background(),
-			openai.ChatCompletionRequest{
-				Model:           c.model(),
-				ReasoningEffort: c.Effort,
-				Messages:        c.Dialogue,
-				Temperature:     c.Tweaks.Temperature,
-				TopP:            c.Tweaks.TopP,
-				Tools:           tools,
-				ResponseFormat:  format,
-			},
-		)
+
+		params := openai.ChatCompletionNewParams{
+			Model:    c.model(),
+			Messages: c.Dialogue.toParams(),
+		}
+
+		if c.Tweaks.Temperature != 0 {
+			params.Temperature = openai.Float(c.Tweaks.Temperature)
+		}
+		if c.Tweaks.TopP != 0 {
+			params.TopP = openai.Float(c.Tweaks.TopP)
+		}
+		if len(tools) > 0 {
+			params.Tools = tools
+		}
+		if format != nil {
+			params.ResponseFormat = *format
+		}
+		if c.Effort != "" {
+			params.ReasoningEffort = shared.ReasoningEffort(c.Effort)
+		}
+
+		resp, err := client.Chat.Completions.New(context.Background(), params)
 		if err != nil {
 			return "", err
 		}
 		if len(resp.Choices) == 0 {
 			return "", fmt.Errorf("%w: OpenAI API returned no choices", ErrUnexpectedResponse)
 		}
-		switch resp.Choices[0].FinishReason {
-		case openai.FinishReasonFunctionCall:
-			return "", fmt.Errorf("%w: deprecated function call returned by API", ErrUnexpectedResponse)
-		case openai.FinishReasonToolCalls:
-			var calls = resp.Choices[0].Message.ToolCalls
+
+		choice := resp.Choices[0]
+		switch choice.FinishReason {
+		case "tool_calls":
+			var calls = choice.Message.ToolCalls
 			if len(calls) == 0 {
 				return "", fmt.Errorf("%w: no calls provided", ErrUnexpectedResponse)
 			}
-			c.Dialogue = append(c.Dialogue, resp.Choices[0].Message)
+			c.Dialogue = append(c.Dialogue, Message{choice.Message.ToParam()})
 			for _, call := range calls {
 				var toolErr error
 				var out string
@@ -195,26 +254,22 @@ func (c *Chat) talk(format *openai.ChatCompletionResponseFormat) (response strin
 				default:
 					content = out
 				}
-				c.Dialogue = append(c.Dialogue, openai.ChatCompletionMessage{
-					Role:       openai.ChatMessageRoleTool,
-					Content:    content,
-					ToolCallID: call.ID,
-				})
+				c.Dialogue = append(c.Dialogue, Message{openai.ToolMessage(content, call.ID)})
 			}
 			// Invoke the AI once again, now with the tool outputs added
 			// to the dialogue.
 			continue
-		case openai.FinishReasonContentFilter:
+		case "content_filter":
 			return "", ErrContentFilter
-		case openai.FinishReasonNull:
-			return "", ErrNotFinished
+		case "function_call":
+			return "", fmt.Errorf("%w: deprecated function call returned by API", ErrUnexpectedResponse)
 
 			// On "stop" or "length", we continue to return the response.
 		}
 
-		response = resp.Choices[0].Message.Content
+		response = choice.Message.Content
 		// Add the response from the AI to the dialogue.
-		c.Dialogue = append(c.Dialogue, resp.Choices[0].Message)
+		c.Dialogue = append(c.Dialogue, Message{choice.Message.ToParam()})
 		return response, nil
 	}
 }
@@ -250,18 +305,12 @@ func (c *Chat) MustExchange(content string) string {
 
 // AssistantSaid adds a message to the dialogue as if said by the AI.
 func (c *Chat) AssistantSaid(msg string) {
-	c.Dialogue = append(c.Dialogue, openai.ChatCompletionMessage{
-		Role:    openai.ChatMessageRoleAssistant,
-		Content: msg,
-	})
+	c.Dialogue = append(c.Dialogue, Message{openai.AssistantMessage(msg)})
 }
 
 // UserSaid adds a message to the dialogue said by the user.
 func (c *Chat) UserSaid(msg string) {
-	c.Dialogue = append(c.Dialogue, openai.ChatCompletionMessage{
-		Role:    openai.ChatMessageRoleUser,
-		Content: msg,
-	})
+	c.Dialogue = append(c.Dialogue, Message{openai.UserMessage(msg)})
 }
 
 // ExampleExchange is a convenience function that adds a message from the user
@@ -276,8 +325,5 @@ func (c *Chat) ExampleExchange(input, response string) {
 // typically used to give the AI instructions, for example what role it should
 // emulate.
 func (c *Chat) Instruction(txt string) {
-	c.Dialogue = append(c.Dialogue, openai.ChatCompletionMessage{
-		Role:    openai.ChatMessageRoleSystem,
-		Content: txt,
-	})
+	c.Dialogue = append(c.Dialogue, Message{openai.SystemMessage(txt)})
 }

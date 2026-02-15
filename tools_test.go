@@ -88,7 +88,8 @@ func TestGenerateTool(t *testing.T) {
 			wantDesc: "Trivial tool.",
 			wantParams: `{
 				"type": "object",
-				"properties": {}
+				"properties": {},
+				"additionalProperties": false
 			}`,
 			input:      "{}",
 			wantOutput: "{}",
@@ -101,7 +102,8 @@ func TestGenerateTool(t *testing.T) {
 			wantDesc: "Trivial tool with error.",
 			wantParams: `{
 				"type": "object",
-				"properties": {}
+				"properties": {},
+				"additionalProperties": false
 			}`,
 			input:     "{}",
 			wantError: true,
@@ -134,6 +136,7 @@ func TestGenerateTool(t *testing.T) {
 						"type": "integer"
 					}
 				},
+				"additionalProperties": false,
 				"required": ["foo"]
 			}`,
 			input:      `{"foo": "hello", "bar": 42}`,
@@ -163,9 +166,11 @@ func TestGenerateTool(t *testing.T) {
 								"description": "extra string"
 							}
 						},
+						"additionalProperties": false,
 						"required": ["qux"]
 					}
 				},
+				"additionalProperties": false,
 				"required": ["list"]
 			}`,
 			input:      `{"list": ["hello", "world"], "nested": {"qux": "foo"}}`,
