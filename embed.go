@@ -2,6 +2,7 @@ package gptease
 
 import (
 	"context"
+	"fmt"
 
 	openai "github.com/openai/openai-go/v3"
 )
@@ -61,6 +62,10 @@ func (e Embedder) Embed(text string) (v Embedding, tokenCount int, err error) {
 	resp, err := client.Embeddings.New(context.Background(), params)
 	if err != nil {
 		return nil, 0, err
+	}
+
+	if len(resp.Data) == 0 {
+		return nil, 0, fmt.Errorf("embedding response contained no data")
 	}
 
 	// Convert float64 slice to float32 slice
