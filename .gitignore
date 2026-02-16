@@ -1,7 +1,8 @@
-# IDE/Editor/Agent folders
+# IDE/Editor/Agent folders and local configs
 .idea/
 .vscode/
 .claude/
+CLAUDE.local.md
 
 # macOS generated files
 .DS_Store
